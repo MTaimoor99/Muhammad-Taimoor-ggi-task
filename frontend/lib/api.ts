@@ -186,3 +186,13 @@ export async function setAutoRenew(
   );
   return parseResponse<SubscriptionBundle>(res);
 }
+
+export async function cancelSubscription(
+  token: string,
+  bundleId: string,
+): Promise<SubscriptionBundle> {
+  const res = await authorizedFetch(`/subscriptions/${bundleId}/cancel`, token, {
+    method: "POST",
+  });
+  return parseResponse<SubscriptionBundle>(res);
+}

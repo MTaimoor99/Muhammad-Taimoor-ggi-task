@@ -6,6 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import {
   BillingCycle,
   BundleTier,
+  cancelSubscription,
   createSubscription,
   getSubscriptionCatalog,
   getSubscriptions,
@@ -66,6 +67,7 @@ export function SubscriptionsInterface() {
     null,
   );
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) {
@@ -115,6 +117,27 @@ export function SubscriptionsInterface() {
     }
   }
 
+  async function handleCancel(bundle: SubscriptionBundle) {
+    if (!token) return;
+    const confirmed = window.confirm(
+      `Cancel your ${bundle.tier} plan? It'll keep working until it renews on ${formatDate(bundle.renewalDate)}, then it won't renew.`,
+    );
+    if (!confirmed) return;
+
+    setError(null);
+    setCancellingId(bundle.id);
+    try {
+      const updated = await cancelSubscription(token, bundle.id);
+      setBundles((prev) =>
+        prev.map((b) => (b.id === updated.id ? updated : b)),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to cancel");
+    } finally {
+      setCancellingId(null);
+    }
+  }
+
   if (!token || !user) {
     return null;
   }
@@ -148,25 +171,47 @@ export function SubscriptionsInterface() {
                             inactive
                           </span>
                         )}
+                        {bundle.isActive && bundle.cancelledAt && (
+                          <span className="ml-2 text-xs font-normal text-amber-600 dark:text-amber-400">
+                            cancelled
+                          </span>
+                        )}
                       </p>
                       <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
                         {bundle.remainingMessages === null
                           ? "Unlimited messages"
                           : `${bundle.remainingMessages} / ${bundle.maxMessages} messages remaining`}
                         {" · "}
-                        renews {formatDate(bundle.renewalDate)}
+                        {bundle.isActive && bundle.cancelledAt
+                          ? `active until ${formatDate(bundle.renewalDate)}`
+                          : `renews ${formatDate(bundle.renewalDate)}`}
                       </p>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs text-zinc-600 dark:text-zinc-400">
-                        Auto-renew
-                      </span>
-                      <Toggle
-                        checked={bundle.autoRenew}
-                        disabled={togglingId === bundle.id}
-                        onChange={() => handleToggleAutoRenew(bundle)}
-                      />
-                    </div>
+                    {bundle.isActive && (
+                      <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs text-zinc-600 dark:text-zinc-400">
+                            Auto-renew
+                          </span>
+                          <Toggle
+                            checked={bundle.autoRenew}
+                            disabled={togglingId === bundle.id}
+                            onChange={() => handleToggleAutoRenew(bundle)}
+                          />
+                        </div>
+                        {!bundle.cancelledAt && (
+                          <button
+                            onClick={() => handleCancel(bundle)}
+                            disabled={cancellingId === bundle.id}
+                            className="text-xs text-zinc-500 underline transition-colors hover:text-red-600 disabled:opacity-60 dark:hover:text-red-400"
+                          >
+                            {cancellingId === bundle.id
+                              ? "Cancelling..."
+                              : "Cancel"}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
