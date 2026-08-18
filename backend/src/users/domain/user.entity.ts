@@ -1,5 +1,7 @@
 export type SubscriptionType = 'Free' | 'Basic' | 'Pro' | 'Enterprise';
 
+export const FREE_TIER_MESSAGE_LIMIT = 3;
+
 export class User {
   constructor(
     public readonly id: string,

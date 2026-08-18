@@ -33,6 +33,19 @@ export class UsersRepository {
     return this.findById(userId);
   }
 
+  /**
+   * Resets the free message counter for every Free-tier user. Paid tiers
+   * are untouched — their quota comes from their subscription bundle.
+   * Returns the number of users reset.
+   */
+  async resetFreeTierMessages(limit: number): Promise<number> {
+    const result = await this.prisma.user.updateMany({
+      where: { subscriptionType: 'Free' },
+      data: { messages: limit },
+    });
+    return result.count;
+  }
+
   private toDomain(record: PrismaUser): User {
     return new User(
       record.id,

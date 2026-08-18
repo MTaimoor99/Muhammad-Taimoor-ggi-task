@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as bcrypt from 'bcrypt';
 import { PrismaClient } from '../src/generated/prisma/client';
+import { FREE_TIER_MESSAGE_LIMIT } from '../src/users/domain/user.entity';
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -20,7 +21,7 @@ async function main() {
     create: {
       email: SEED_USER.email,
       password: passwordHash,
-      messages: 3,
+      messages: FREE_TIER_MESSAGE_LIMIT,
       subscriptionType: 'Free',
     },
   });
