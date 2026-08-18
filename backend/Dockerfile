@@ -1,7 +1,7 @@
 # --- deps: install all dependencies (incl. dev) for building ---
 FROM node:22-alpine AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json tsconfig.json tsconfig.build.json ./
 COPY prisma ./prisma
 RUN npm ci
 
