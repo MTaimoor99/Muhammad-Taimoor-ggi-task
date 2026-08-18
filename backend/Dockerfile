@@ -13,13 +13,18 @@ COPY . .
 COPY --from=deps /app/src/generated ./src/generated
 RUN npm run build
 
-# --- runtime: production-only deps + compiled output ---
+# --- runtime: production deps + compiled output, migrates & seeds on start ---
 FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/src/generated ./src/generated
+COPY prisma.config.ts ./
+COPY prisma ./prisma
+COPY docker-entrypoint.sh ./
+RUN chmod +x docker-entrypoint.sh
 
 EXPOSE 3000
-CMD ["node", "dist/main.js"]
+ENTRYPOINT ["./docker-entrypoint.sh"]
