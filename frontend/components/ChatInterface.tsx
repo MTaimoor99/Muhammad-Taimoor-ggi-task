@@ -4,19 +4,36 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { ApiError, askQuestion, ChatMessage, getChatHistory } from "@/lib/api";
+import {
+  ApiError,
+  askQuestion,
+  BundleTier,
+  ChatMessage,
+  getChatHistory,
+  SubscriptionBundle,
+} from "@/lib/api";
 
 export function ChatInterface() {
   const { token, user } = useAuth();
   const router = useRouter();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [remaining, setRemaining] = useState<number | null>(null);
+  const [remainingFreeMessages, setRemainingFreeMessages] = useState<
+    number | null
+  >(null);
+  const [activeBundles, setActiveBundles] = useState<SubscriptionBundle[]>([]);
+  const [bundleTierById, setBundleTierById] = useState<
+    Record<string, BundleTier>
+  >({});
   const [question, setQuestion] = useState("");
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [quotaExceeded, setQuotaExceeded] = useState(false);
+
+  const quotaExceeded =
+    remainingFreeMessages !== null &&
+    remainingFreeMessages <= 0 &&
+    activeBundles.length === 0;
 
   useEffect(() => {
     if (!token) {
@@ -26,8 +43,14 @@ export function ChatInterface() {
     getChatHistory(token)
       .then((data) => {
         setMessages(data.messages);
-        setRemaining(data.remainingMessages);
-        setQuotaExceeded(data.remainingMessages <= 0);
+        setRemainingFreeMessages(data.remainingFreeMessages);
+        setActiveBundles(data.activeBundles);
+        setBundleTierById((prev) => ({
+          ...prev,
+          ...Object.fromEntries(
+            data.activeBundles.map((bundle) => [bundle.id, bundle.tier]),
+          ),
+        }));
       })
       .catch((err) => {
         setError(err instanceof Error ? err.message : "Failed to load chat");
@@ -44,12 +67,24 @@ export function ChatInterface() {
     try {
       const result = await askQuestion(token, question.trim());
       setMessages((prev) => [...prev, result]);
-      setRemaining(result.remainingMessages);
+      setRemainingFreeMessages(result.remainingFreeMessages);
       setQuestion("");
+
+      if (result.bundleUsed) {
+        const { id, tier, remainingMessages } = result.bundleUsed;
+        setBundleTierById((prev) => ({ ...prev, [id]: tier }));
+        setActiveBundles((prev) =>
+          prev
+            .map((bundle) =>
+              bundle.id === id ? { ...bundle, remainingMessages } : bundle,
+            )
+            .filter((bundle) => bundle.remainingMessages !== 0),
+        );
+      }
     } catch (err) {
       if (err instanceof ApiError && err.code === "QUOTA_EXCEEDED") {
-        setQuotaExceeded(true);
-        setRemaining(0);
+        setRemainingFreeMessages(0);
+        setActiveBundles([]);
       } else {
         setError(err instanceof Error ? err.message : "Something went wrong");
       }
@@ -62,12 +97,24 @@ export function ChatInterface() {
     return null;
   }
 
+  const statusText =
+    remainingFreeMessages === null
+      ? ""
+      : remainingFreeMessages > 0
+        ? `${remainingFreeMessages} free message${remainingFreeMessages === 1 ? "" : "s"} left this month`
+        : activeBundles.length > 0
+          ? activeBundles
+              .map(
+                (bundle) =>
+                  `${bundle.tier}: ${bundle.remainingMessages === null ? "unlimited" : bundle.remainingMessages} left`,
+              )
+              .join(" · ")
+          : "0 free messages left this month";
+
   return (
     <div className="flex flex-1 flex-col bg-zinc-50 dark:bg-black">
       <p className="border-b border-black/[.08] px-6 py-2 text-xs text-zinc-600 dark:border-white/[.145] dark:text-zinc-400">
-        {remaining !== null
-          ? `${remaining} free message${remaining === 1 ? "" : "s"} left this month`
-          : ""}
+        {statusText}
       </p>
 
       <div className="flex-1 overflow-y-auto px-6 py-4">
@@ -86,6 +133,9 @@ export function ChatInterface() {
                   {m.answer}
                   <div className="mt-1 text-xs text-zinc-500">
                     {m.tokens} tokens
+                    {m.bundleId &&
+                      bundleTierById[m.bundleId] &&
+                      ` · via ${bundleTierById[m.bundleId]} plan`}
                   </div>
                 </div>
               </div>

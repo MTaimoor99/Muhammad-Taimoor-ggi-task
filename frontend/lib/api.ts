@@ -16,19 +16,28 @@ export interface ChatMessage {
   answer: string;
   tokens: number;
   createdAt: string;
-}
-
-export interface ChatHistoryResponse {
-  remainingMessages: number;
-  messages: ChatMessage[];
-}
-
-export interface AskQuestionResponse extends ChatMessage {
-  remainingMessages: number;
+  bundleId: string | null;
 }
 
 export type BundleTier = "Basic" | "Pro" | "Enterprise";
 export type BillingCycle = "Monthly" | "Yearly";
+
+export interface BundleUsage {
+  id: string;
+  tier: BundleTier;
+  remainingMessages: number | null;
+}
+
+export interface ChatHistoryResponse {
+  remainingFreeMessages: number;
+  activeBundles: SubscriptionBundle[];
+  messages: ChatMessage[];
+}
+
+export interface AskQuestionResponse extends ChatMessage {
+  remainingFreeMessages: number;
+  bundleUsed: BundleUsage | null;
+}
 
 export interface TierCatalogEntry {
   maxMessages: number;
