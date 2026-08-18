@@ -18,17 +18,51 @@ enum SubscriptionType {
   Enterprise
 }
 
+enum BundleTier {
+  Basic
+  Pro
+  Enterprise
+}
+
+enum BillingCycle {
+  Monthly
+  Yearly
+}
+
 model User {
-  id               String           @id @default(uuid())
-  email            String           @unique
+  id               String               @id @default(uuid())
+  email            String               @unique
   password         String
-  messages         Int              @default(3)
-  subscriptionType SubscriptionType @default(Free) @map("subscription_type")
-  createdAt        DateTime         @default(now()) @map("created_at")
-  updatedAt        DateTime         @updatedAt @map("updated_at")
+  messages         Int                  @default(3)
+  subscriptionType SubscriptionType     @default(Free) @map("subscription_type")
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
   chatMessages     ChatMessage[]
+  bundles          SubscriptionBundle[]
 
   @@map("users")
+}
+
+model SubscriptionBundle {
+  id            String       @id @default(uuid())
+  userId        String       @map("user_id")
+  user          User         @relation(fields: [userId], references: [id])
+  tier          BundleTier
+  billingCycle  BillingCycle @map("billing_cycle")
+  // -1 is the sentinel for "unlimited" (Enterprise), so this stays a plain Int
+  maxMessages   Int          @map("max_messages")
+  usedMessages  Int          @default(0) @map("used_messages")
+  price         Decimal      @db.Decimal(10, 2)
+  startDate     DateTime     @default(now()) @map("start_date")
+  endDate       DateTime     @map("end_date")
+  renewalDate   DateTime     @map("renewal_date")
+  autoRenew     Boolean      @default(true) @map("auto_renew")
+  isActive      Boolean      @default(true) @map("is_active")
+  cancelledAt   DateTime?    @map("cancelled_at")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  @@map("subscription_bundles")
 }
 
 model ChatMessage {
