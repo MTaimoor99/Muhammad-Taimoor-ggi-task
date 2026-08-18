@@ -26,6 +26,19 @@ model User {
   subscriptionType SubscriptionType @default(Free) @map("subscription_type")
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")
+  chatMessages     ChatMessage[]
 
   @@map("users")
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id])
+  question  String
+  answer    String
+  tokens    Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("chat_messages")
 }
