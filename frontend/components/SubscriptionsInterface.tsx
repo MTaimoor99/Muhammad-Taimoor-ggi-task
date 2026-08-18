@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
   BillingCycle,
   BundleTier,
@@ -68,6 +69,9 @@ export function SubscriptionsInterface() {
   );
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [pendingCancel, setPendingCancel] = useState<SubscriptionBundle | null>(
+    null,
+  );
 
   useEffect(() => {
     if (!token) {
@@ -117,12 +121,10 @@ export function SubscriptionsInterface() {
     }
   }
 
-  async function handleCancel(bundle: SubscriptionBundle) {
-    if (!token) return;
-    const confirmed = window.confirm(
-      `Cancel your ${bundle.tier} plan? It'll keep working until it renews on ${formatDate(bundle.renewalDate)}, then it won't renew.`,
-    );
-    if (!confirmed) return;
+  async function confirmCancel() {
+    const bundle = pendingCancel;
+    if (!token || !bundle) return;
+    setPendingCancel(null);
 
     setError(null);
     setCancellingId(bundle.id);
@@ -201,7 +203,7 @@ export function SubscriptionsInterface() {
                         </div>
                         {!bundle.cancelledAt && (
                           <button
-                            onClick={() => handleCancel(bundle)}
+                            onClick={() => setPendingCancel(bundle)}
                             disabled={cancellingId === bundle.id}
                             className="text-xs text-zinc-500 underline transition-colors hover:text-red-600 disabled:opacity-60 dark:hover:text-red-400"
                           >
@@ -284,6 +286,20 @@ export function SubscriptionsInterface() {
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={pendingCancel !== null}
+        title={`Cancel your ${pendingCancel?.tier} plan?`}
+        description={
+          pendingCancel
+            ? `It'll keep working until it renews on ${formatDate(pendingCancel.renewalDate)}, then it won't renew.`
+            : undefined
+        }
+        confirmLabel="Cancel plan"
+        cancelLabel="Keep plan"
+        onConfirm={confirmCancel}
+        onCancel={() => setPendingCancel(null)}
+      />
     </div>
   );
 }
