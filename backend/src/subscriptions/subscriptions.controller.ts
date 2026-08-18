@@ -51,4 +51,9 @@ export class SubscriptionsController {
   ) {
     return this.subscriptionsService.setAutoRenew(user.id, id, dto.autoRenew);
   }
+
+  @Post(':id/cancel')
+  cancel(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    return this.subscriptionsService.cancel(user.id, id);
+  }
 }

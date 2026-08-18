@@ -50,6 +50,14 @@ export class SubscriptionsService {
     return bundle.toPublic();
   }
 
+  async cancel(userId: string, bundleId: string) {
+    const bundle = await this.bundleRepository.cancel(bundleId, userId);
+    if (!bundle) {
+      throw new NotFoundException('Subscription bundle not found');
+    }
+    return bundle.toPublic();
+  }
+
   getCatalog() {
     return BUNDLE_TIER_CATALOG;
   }

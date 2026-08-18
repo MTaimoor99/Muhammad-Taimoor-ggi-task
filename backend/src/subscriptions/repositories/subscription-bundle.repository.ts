@@ -105,15 +105,44 @@ export class SubscriptionBundleRepository {
     return this.toDomain(updated);
   }
 
-  /** Toggles auto-renew, scoped to the owning user. Null if not found/owned. */
+  /**
+   * Toggles auto-renew, scoped to the owning user. Re-enabling clears any
+   * prior cancellation (`cancelledAt`), acting as an implicit "un-cancel."
+   * Null if not found/owned.
+   */
   async setAutoRenew(
     id: string,
     userId: string,
     autoRenew: boolean,
   ): Promise<SubscriptionBundle | null> {
+    return this.updateOwned(id, userId, {
+      autoRenew,
+      ...(autoRenew ? { cancelledAt: null } : {}),
+    });
+  }
+
+  /**
+   * Marks a bundle as cancelled: stops it from renewing and stamps when it
+   * happened, but leaves `isActive` and everything else untouched — the
+   * bundle keeps working until its current cycle ends naturally via
+   * billing (see README > Assumptions > Cancellation). Null if not
+   * found/owned.
+   */
+  async cancel(id: string, userId: string): Promise<SubscriptionBundle | null> {
+    return this.updateOwned(id, userId, {
+      autoRenew: false,
+      cancelledAt: new Date(),
+    });
+  }
+
+  private async updateOwned(
+    id: string,
+    userId: string,
+    data: { autoRenew?: boolean; cancelledAt?: Date | null },
+  ): Promise<SubscriptionBundle | null> {
     const result = await this.prisma.subscriptionBundle.updateMany({
       where: { id, userId },
-      data: { autoRenew },
+      data,
     });
     if (result.count === 0) {
       return null;
