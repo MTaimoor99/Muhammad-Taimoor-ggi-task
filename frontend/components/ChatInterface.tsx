@@ -2,11 +2,12 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError, askQuestion, ChatMessage, getChatHistory } from "@/lib/api";
 
 export function ChatInterface() {
-  const { token, user, logout } = useAuth();
+  const { token, user } = useAuth();
   const router = useRouter();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -63,24 +64,11 @@ export function ChatInterface() {
 
   return (
     <div className="flex flex-1 flex-col bg-zinc-50 dark:bg-black">
-      <header className="flex items-center justify-between border-b border-black/[.08] px-6 py-4 dark:border-white/[.145]">
-        <div>
-          <p className="text-sm font-medium text-black dark:text-zinc-50">
-            {user.email}
-          </p>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
-            {remaining !== null
-              ? `${remaining} free message${remaining === 1 ? "" : "s"} left this month`
-              : ""}
-          </p>
-        </div>
-        <button
-          onClick={logout}
-          className="text-sm text-zinc-600 transition-colors hover:text-black dark:text-zinc-400 dark:hover:text-zinc-50"
-        >
-          Sign out
-        </button>
-      </header>
+      <p className="border-b border-black/[.08] px-6 py-2 text-xs text-zinc-600 dark:border-white/[.145] dark:text-zinc-400">
+        {remaining !== null
+          ? `${remaining} free message${remaining === 1 ? "" : "s"} left this month`
+          : ""}
+      </p>
 
       <div className="flex-1 overflow-y-auto px-6 py-4">
         {isLoadingHistory ? (
@@ -107,8 +95,11 @@ export function ChatInterface() {
 
         {quotaExceeded && (
           <div className="mt-6 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
-            You&apos;ve used all your free messages for this month.
-            Subscribe to a paid plan or wait for limit to reset.
+            You&apos;ve used all your free messages for this month.{" "}
+            <Link href="/subscriptions" className="font-medium underline">
+              Subscribe to a paid plan
+            </Link>{" "}
+            or wait for the limit to reset.
           </div>
         )}
 
