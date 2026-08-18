@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 
 function Card({ children }: { children: React.ReactNode }) {
@@ -14,11 +15,18 @@ function Card({ children }: { children: React.ReactNode }) {
 }
 
 export function LoginForm() {
-  const { user, login, logout } = useAuth();
+  const { user, login } = useAuth();
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      router.replace("/chat");
+    }
+  }, [user, router]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -31,27 +39,6 @@ export function LoginForm() {
     } finally {
       setIsSubmitting(false);
     }
-  }
-
-  if (user) {
-    return (
-      <Card>
-        <div className="text-center">
-          <p className="text-lg font-medium text-black dark:text-zinc-50">
-            Signed in as {user.email}
-          </p>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            {user.subscriptionType} plan · {user.messages} messages
-          </p>
-        </div>
-        <button
-          onClick={logout}
-          className="mt-6 flex h-10 w-full items-center justify-center rounded-full border border-black/[.08] text-sm font-medium text-black transition-colors hover:bg-black/[.04] dark:border-white/[.145] dark:text-zinc-50 dark:hover:bg-white/[.08]"
-        >
-          Sign out
-        </button>
-      </Card>
-    );
   }
 
   return (
