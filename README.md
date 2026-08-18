@@ -1,5 +1,70 @@
 # GGI Task — AI Chat & Subscription Bundle Backend
 
+## Running with Docker
+
+The whole stack — PostgreSQL, the NestJS backend, and the Next.js frontend
+— runs via a single `docker-compose.yml` at the repo root. You only need
+Docker Desktop (or Docker Engine + Compose) installed; no local Node,
+Postgres, or `npm install` is required.
+
+### 1. Start it up
+
+```bash
+docker compose up --build
+```
+
+That's it. On first run this will:
+
+- build the `backend` and `frontend` images,
+- start Postgres and wait for it to report healthy,
+- run `prisma migrate deploy` to create the schema,
+- run the seed script (creates one demo user — see below),
+- start the NestJS API and the Next.js app.
+
+Once you see `Nest application successfully started` and the Next.js
+`Ready` log, open **http://localhost:3000** in a browser.
+
+Run it in the background instead with `docker compose up --build -d`, and
+follow logs later with `docker compose logs -f`.
+
+### 2. Log in
+
+A demo account is seeded automatically:
+
+- **Email:** `demo@ggi-task.dev`
+- **Password:** `password123`
+
+It starts on the Free tier with 3 messages for the month.
+
+### 3. Ports
+
+| Service | URL | Notes |
+|---|---|---|
+| Frontend | http://localhost:3000 | the app itself |
+| Backend API | http://localhost:3001 | Nest listens on 3000 *inside* the container |
+| Postgres | localhost:5435 | for connecting with a DB client if you want to poke around; mapped off the standard 5432 in case you already have a local Postgres running |
+
+If any of those host ports are already taken on your machine, override them
+by copying `.env.example` to `.env` at the repo root and changing
+`FRONTEND_PORT` / `BACKEND_PORT` / `POSTGRES_PORT` — Compose picks up `.env`
+automatically, no need to pass `--env-file`.
+
+### 4. Stopping / resetting
+
+```bash
+docker compose down          # stop containers, keep the database volume
+docker compose down -v       # stop and wipe the database too (fresh reseed next `up`)
+```
+
+### Running without Docker
+
+Not the primary path, but if you'd rather run things locally: start a
+Postgres instance yourself, copy `backend/.env.example` to `backend/.env`
+and point `DATABASE_URL` at it, then from `backend/`: `npm install`,
+`npx prisma migrate dev`, `npm run prisma:seed`, `npm run start:dev`. From
+`frontend/`: copy `.env.local.example` to `.env.local`, `npm install`,
+`npm run dev`.
+
 ## Assumptions
 
 ### Bundle quota selection ("deduct from the bundle with the latest remaining quota")
