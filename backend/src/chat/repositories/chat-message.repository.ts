@@ -8,6 +8,7 @@ interface CreateChatMessageInput {
   question: string;
   answer: string;
   tokens: number;
+  bundleId?: string | null;
 }
 
 @Injectable()
@@ -34,6 +35,7 @@ export class ChatMessageRepository {
       record.answer,
       record.tokens,
       record.createdAt,
+      record.bundleId,
     );
   }
 }

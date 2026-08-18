@@ -38,6 +38,32 @@ export function addBillingPeriod(date: Date, billingCycle: BillingCycle): Date {
   return result;
 }
 
+/**
+ * Picks which bundle a message should be deducted from, per the "latest
+ * remaining quota" rule documented under Assumptions in the root README:
+ * the bundle with the most quota left wins (Enterprise's Infinity always
+ * wins), ties broken by the most recently created bundle. Returns null if
+ * none of the given bundles currently have room.
+ */
+export function selectBundleForConsumption(
+  bundles: SubscriptionBundle[],
+  now: Date = new Date(),
+): SubscriptionBundle | null {
+  const usable = bundles.filter((bundle) => bundle.isUsable(now));
+  if (usable.length === 0) {
+    return null;
+  }
+
+  return usable.reduce((best, candidate) => {
+    if (candidate.remainingQuota() !== best.remainingQuota()) {
+      return candidate.remainingQuota() > best.remainingQuota()
+        ? candidate
+        : best;
+    }
+    return candidate.startDate > best.startDate ? candidate : best;
+  });
+}
+
 export class SubscriptionBundle {
   constructor(
     public readonly id: string,
@@ -58,6 +84,10 @@ export class SubscriptionBundle {
     return this.maxMessages === UNLIMITED_MESSAGES
       ? Infinity
       : this.maxMessages - this.usedMessages;
+  }
+
+  isUsable(now: Date = new Date()): boolean {
+    return this.isActive && this.endDate >= now && this.remainingQuota() > 0;
   }
 
   toPublic() {

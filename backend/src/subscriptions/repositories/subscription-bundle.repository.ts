@@ -4,6 +4,7 @@ import {
   BillingCycle,
   BundleTier,
   SubscriptionBundle,
+  UNLIMITED_MESSAGES,
 } from '../domain/subscription-bundle.entity';
 import type { SubscriptionBundle as PrismaSubscriptionBundle } from '../../generated/prisma/client';
 
@@ -36,6 +37,43 @@ export class SubscriptionBundleRepository {
       orderBy: { createdAt: 'desc' },
     });
     return records.map((record) => this.toDomain(record));
+  }
+
+  /** Active, not-yet-expired bundles a user could draw quota from. */
+  async findActiveByUser(userId: string): Promise<SubscriptionBundle[]> {
+    const records = await this.prisma.subscriptionBundle.findMany({
+      where: { userId, isActive: true, endDate: { gte: new Date() } },
+    });
+    return records.map((record) => this.toDomain(record));
+  }
+
+  /**
+   * Atomically increments usedMessages, only if the bundle still has room
+   * (unlimited bundles always succeed). Returns null if it was already
+   * exhausted — mirrors UsersRepository.consumeFreeMessage's race-safety.
+   */
+  async consumeMessage(
+    bundle: SubscriptionBundle,
+  ): Promise<SubscriptionBundle | null> {
+    if (bundle.maxMessages === UNLIMITED_MESSAGES) {
+      const updated = await this.prisma.subscriptionBundle.update({
+        where: { id: bundle.id },
+        data: { usedMessages: { increment: 1 } },
+      });
+      return this.toDomain(updated);
+    }
+
+    const result = await this.prisma.subscriptionBundle.updateMany({
+      where: { id: bundle.id, usedMessages: { lt: bundle.maxMessages } },
+      data: { usedMessages: { increment: 1 } },
+    });
+    if (result.count === 0) {
+      return null;
+    }
+    const updated = await this.prisma.subscriptionBundle.findUnique({
+      where: { id: bundle.id },
+    });
+    return updated ? this.toDomain(updated) : null;
   }
 
   /** Toggles auto-renew, scoped to the owning user. Null if not found/owned. */

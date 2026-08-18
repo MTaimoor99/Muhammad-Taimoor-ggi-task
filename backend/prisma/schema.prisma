@@ -61,18 +61,22 @@ model SubscriptionBundle {
   cancelledAt   DateTime?    @map("cancelled_at")
   createdAt     DateTime     @default(now()) @map("created_at")
   updatedAt     DateTime     @updatedAt @map("updated_at")
+  chatMessages  ChatMessage[]
 
   @@map("subscription_bundles")
 }
 
 model ChatMessage {
-  id        String   @id @default(uuid())
-  userId    String   @map("user_id")
-  user      User     @relation(fields: [userId], references: [id])
+  id        String              @id @default(uuid())
+  userId    String              @map("user_id")
+  user      User                @relation(fields: [userId], references: [id])
+  // Null when paid from the free monthly quota; set when a bundle covered it.
+  bundleId  String?             @map("bundle_id")
+  bundle    SubscriptionBundle? @relation(fields: [bundleId], references: [id])
   question  String
   answer    String
   tokens    Int
-  createdAt DateTime @default(now()) @map("created_at")
+  createdAt DateTime            @default(now()) @map("created_at")
 
   @@map("chat_messages")
 }

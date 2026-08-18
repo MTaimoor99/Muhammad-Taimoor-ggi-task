@@ -8,5 +8,6 @@ import { SubscriptionsController } from './subscriptions.controller';
   imports: [AuthModule],
   controllers: [SubscriptionsController],
   providers: [SubscriptionsService, SubscriptionBundleRepository],
+  exports: [SubscriptionBundleRepository],
 })
 export class SubscriptionsModule {}
