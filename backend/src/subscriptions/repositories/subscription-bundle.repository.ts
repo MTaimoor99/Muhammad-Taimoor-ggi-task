@@ -76,6 +76,35 @@ export class SubscriptionBundleRepository {
     return updated ? this.toDomain(updated) : null;
   }
 
+  /** Active bundles whose renewal date has passed — due for billing. */
+  async findDueForRenewal(now: Date): Promise<SubscriptionBundle[]> {
+    const records = await this.prisma.subscriptionBundle.findMany({
+      where: { isActive: true, renewalDate: { lte: now } },
+    });
+    return records.map((record) => this.toDomain(record));
+  }
+
+  /** Advances a bundle to its next billing period and resets usage. */
+  async renew(
+    id: string,
+    period: { startDate: Date; endDate: Date; renewalDate: Date },
+  ): Promise<SubscriptionBundle> {
+    const updated = await this.prisma.subscriptionBundle.update({
+      where: { id },
+      data: { ...period, usedMessages: 0 },
+    });
+    return this.toDomain(updated);
+  }
+
+  /** Ends a bundle's billing cycle without renewing (history preserved). */
+  async deactivate(id: string): Promise<SubscriptionBundle> {
+    const updated = await this.prisma.subscriptionBundle.update({
+      where: { id },
+      data: { isActive: false },
+    });
+    return this.toDomain(updated);
+  }
+
   /** Toggles auto-renew, scoped to the owning user. Null if not found/owned. */
   async setAutoRenew(
     id: string,

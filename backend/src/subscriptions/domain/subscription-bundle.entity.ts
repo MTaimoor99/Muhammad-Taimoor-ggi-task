@@ -38,6 +38,26 @@ export function addBillingPeriod(date: Date, billingCycle: BillingCycle): Date {
   return result;
 }
 
+/** Chance a simulated renewal payment fails. See README > Assumptions. */
+export const PAYMENT_FAILURE_RATE = 0.15;
+
+export type BillingOutcome = 'RENEWED' | 'PAYMENT_FAILED' | 'LAPSED';
+
+/**
+ * Decides what happens to a bundle at its renewalDate. `randomRoll` is
+ * injected (rather than calling Math.random() internally) so the decision
+ * stays a pure, deterministically-testable function.
+ */
+export function decideBillingOutcome(
+  bundle: SubscriptionBundle,
+  randomRoll: number,
+): BillingOutcome {
+  if (!bundle.autoRenew) {
+    return 'LAPSED';
+  }
+  return randomRoll < PAYMENT_FAILURE_RATE ? 'PAYMENT_FAILED' : 'RENEWED';
+}
+
 /**
  * Picks which bundle a message should be deducted from, per the "latest
  * remaining quota" rule documented under Assumptions in the root README:

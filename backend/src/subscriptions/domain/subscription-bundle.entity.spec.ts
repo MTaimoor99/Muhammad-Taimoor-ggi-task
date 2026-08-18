@@ -1,4 +1,6 @@
 import {
+  decideBillingOutcome,
+  PAYMENT_FAILURE_RATE,
   selectBundleForConsumption,
   SubscriptionBundle,
   UNLIMITED_MESSAGES,
@@ -13,6 +15,7 @@ function makeBundle(
     startDate: Date;
     endDate: Date;
     isActive: boolean;
+    autoRenew: boolean;
   }> = {},
 ): SubscriptionBundle {
   const now = new Date('2026-06-15T00:00:00Z');
@@ -26,7 +29,7 @@ function makeBundle(
     overrides.startDate ?? now,
     overrides.endDate ?? new Date('2026-07-15T00:00:00Z'),
     new Date('2026-07-15T00:00:00Z'),
-    true,
+    overrides.autoRenew ?? true,
     overrides.isActive ?? true,
     null,
   );
@@ -121,5 +124,27 @@ describe('selectBundleForConsumption', () => {
       now,
     );
     expect(result?.id).toBe('usable');
+  });
+});
+
+describe('decideBillingOutcome', () => {
+  it('lapses a bundle with auto-renew off, regardless of the random roll', () => {
+    const bundle = makeBundle({ autoRenew: false });
+    expect(decideBillingOutcome(bundle, 0)).toBe('LAPSED');
+    expect(decideBillingOutcome(bundle, 0.99)).toBe('LAPSED');
+  });
+
+  it('fails payment when the roll is under the failure rate', () => {
+    const bundle = makeBundle({ autoRenew: true });
+    expect(decideBillingOutcome(bundle, 0)).toBe('PAYMENT_FAILED');
+    expect(decideBillingOutcome(bundle, PAYMENT_FAILURE_RATE - 0.001)).toBe(
+      'PAYMENT_FAILED',
+    );
+  });
+
+  it('renews when the roll is at or above the failure rate', () => {
+    const bundle = makeBundle({ autoRenew: true });
+    expect(decideBillingOutcome(bundle, PAYMENT_FAILURE_RATE)).toBe('RENEWED');
+    expect(decideBillingOutcome(bundle, 0.999)).toBe('RENEWED');
   });
 });

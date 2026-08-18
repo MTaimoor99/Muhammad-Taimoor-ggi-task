@@ -12,12 +12,16 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import type { RequestUser } from '../auth/types/request-user';
 import { CreateSubscriptionDto } from './dto/create-subscription.dto';
 import { ToggleAutoRenewDto } from './dto/toggle-auto-renew.dto';
+import { BillingService } from './services/billing.service';
 import { SubscriptionsService } from './services/subscriptions.service';
 
 @UseGuards(JwtAuthGuard)
 @Controller('subscriptions')
 export class SubscriptionsController {
-  constructor(private readonly subscriptionsService: SubscriptionsService) {}
+  constructor(
+    private readonly subscriptionsService: SubscriptionsService,
+    private readonly billingService: BillingService,
+  ) {}
 
   @Get('catalog')
   getCatalog() {
@@ -32,6 +36,11 @@ export class SubscriptionsController {
   @Post()
   create(@CurrentUser() user: RequestUser, @Body() dto: CreateSubscriptionDto) {
     return this.subscriptionsService.create(user.id, dto);
+  }
+
+  @Post('billing/run')
+  runBilling() {
+    return this.billingService.runBillingCycle();
   }
 
   @Patch(':id/auto-renew')
