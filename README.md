@@ -120,16 +120,33 @@ So the tests target the thing that actually *can* be tested deterministically
 
 ## Assumptions
 
-### Bundle quota selection ("deduct from the bundle with the latest remaining quota")
+### Quota consumption order: paid bundles override free quota
 
-The spec's phrasing here is ambiguous — it could mean "the most recently
+Two related decisions about which pool a chat message draws from:
+
+**A usable paid bundle always takes priority over free quota.** Once a
+user has any active, non-exhausted bundle (Basic/Pro/Enterprise), a
+message is deducted from that bundle instead of their free monthly
+allowance (`User.messages`) — free quota is **not** touched at all while a
+paid bundle can cover the request. Free quota is only drawn from as a
+fallback, when the user has no bundle or every bundle they have is
+exhausted/inactive/expired. This is the opposite of "burn free credits
+first, then fall back to paid": the free allowance sits in reserve for as
+long as a paid plan is active, rather than draining alongside it. (If
+every bundle later gets cancelled or lapses, whatever free quota is left
+for the month — including untouched — becomes available again
+immediately, no special-casing needed.)
+
+**"Deduct from the bundle with the latest remaining quota."** The spec's
+phrasing here is ambiguous — it could mean "the most recently
 created/renewed bundle" or "the bundle with the most quota left." This
-project goes with the latter reading:
+project goes with the latter reading, applied only *among* a user's paid
+bundles (free quota isn't part of this competition at all, per the rule
+above):
 
-- Once a user's free quota (`User.messages`) is exhausted, and they have
-  multiple active subscription bundles, the next chat message is deducted
-  from whichever bundle currently has the **most remaining quota** — not the
-  oldest, the newest, or the soonest-to-expire.
+- With multiple active bundles, the message goes to whichever one
+  currently has the **most remaining quota** — not the oldest, the newest,
+  or the soonest-to-expire.
 - **Enterprise bundles are unlimited** (`maxMessages = -1` internally) and
   always outrank any finite bundle, regardless of the numbers involved.
 - **Ties** (equal remaining quota) are broken by `startDate` descending —
