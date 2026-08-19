@@ -65,6 +65,59 @@ and point `DATABASE_URL` at it, then from `backend/`: `npm install`,
 `frontend/`: copy `.env.local.example` to `.env.local`, `npm install`,
 `npm run dev`.
 
+## Testing
+
+From `backend/`: `npm test` runs the Jest unit suite (currently 24 tests,
+no database needed — everything talks to a mocked `PrismaService`).
+
+Coverage is layered the same way across every feature:
+
+- **Domain** (`domain/*.entity.ts`) — pure functions with no NestJS/Prisma
+  dependency, so they're tested directly with plain objects: bundle
+  selection (`selectBundleForConsumption`), the billing decision
+  (`decideBillingOutcome`).
+- **Service** (`services/*.service.ts`) — orchestration tested with a
+  mocked repository, e.g. `BillingService`/`FreeQuotaResetService` calling
+  the right repository method for a given outcome.
+- **Repository** (`repositories/*.repository.ts`) — the actual Prisma call
+  shape tested with a mocked `PrismaService`, e.g. confirming
+  `resetFreeTierMessages` only ever touches `subscriptionType: 'Free'`
+  rows, or that `consumeFreeMessage`'s `gt: 0` guard is really in the
+  `where` clause.
+
+### Why the two crons (free-quota reset, billing) are unit tested instead of "just waiting to see it fire"
+
+Both `FreeQuotaResetService.resetFreeTierQuota` (midnight UTC on the 1st of
+the month) and `BillingService.handleScheduledBilling` (daily at midnight
+UTC) are real `@nestjs/schedule` `@Cron` jobs, not lazy checks — see the
+Billing simulation entry below for why that choice was made. The problem
+that creates: **there's no practical way to test "does this fire at the
+right wall-clock time"** within a normal dev/test session. You can't fast-
+forward a real cron, and waiting for the actual date is obviously not
+viable.
+
+So the tests target the thing that actually *can* be tested deterministically
+— the logic the cron calls — rather than the clock trigger itself:
+
+- The cron handler itself is a two-line wrapper (`await
+  this.resetFreeTierQuota()` / `runBillingCycle()` + a log line), so once
+  the method it delegates to is fully covered, there's nothing meaningfully
+  left in the handler to unit test.
+- `FreeQuotaResetService`/`BillingService`'s actual logic, and the
+  repository calls beneath them, are fully unit tested (see above) with a
+  mocked repository/Prisma so the assertions are exact and instant instead
+  of depending on real time passing.
+- The one thing unit tests fundamentally can't prove — "does `@Cron(...)`
+  really get invoked by NestJS's scheduler at the configured time" — was
+  instead verified by manual, live invocation against the real database:
+  for the quota reset, by calling `FreeQuotaResetService` directly through
+  Nest's DI container (`NestFactory.createApplicationContext`); for
+  billing, via the `POST /subscriptions/billing/run` endpoint that exists
+  partly for this exact reason (see below). Both confirmed the real
+  database state changed correctly. That's a manual smoke test, not a unit
+  test — it's included here for completeness on *why* it's an acceptable
+  substitute for the untestable part.
+
 ## Assumptions
 
 ### Bundle quota selection ("deduct from the bundle with the latest remaining quota")
