@@ -97,19 +97,18 @@ export function ChatInterface() {
     return null;
   }
 
-  const statusText =
-    remainingFreeMessages === null
-      ? ""
-      : remainingFreeMessages > 0
-        ? `${remainingFreeMessages} free message${remainingFreeMessages === 1 ? "" : "s"} left this month`
-        : activeBundles.length > 0
-          ? activeBundles
-              .map(
-                (bundle) =>
-                  `${bundle.tier}: ${bundle.remainingMessages === null ? "unlimited" : bundle.remainingMessages} left`,
-              )
-              .join(" · ")
-          : "0 free messages left this month";
+  const statusParts: string[] = [];
+  if (remainingFreeMessages !== null) {
+    statusParts.push(
+      `${remainingFreeMessages} free message${remainingFreeMessages === 1 ? "" : "s"} left this month`,
+    );
+  }
+  for (const bundle of activeBundles) {
+    statusParts.push(
+      `${bundle.tier}: ${bundle.remainingMessages === null ? "unlimited" : bundle.remainingMessages} left`,
+    );
+  }
+  const statusText = statusParts.join(" · ");
 
   return (
     <div className="flex flex-1 flex-col bg-zinc-50 dark:bg-black">
