@@ -43,11 +43,11 @@ function Toggle({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60 ${
-        checked ? "bg-foreground" : "bg-black/[.15] dark:bg-white/[.2]"
+        checked ? "bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-600"
       }`}
     >
       <span
-        className={`absolute top-0.5 h-5 w-5 rounded-full bg-background transition-transform ${
+        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
           checked ? "translate-x-5" : "translate-x-0.5"
         }`}
       />
