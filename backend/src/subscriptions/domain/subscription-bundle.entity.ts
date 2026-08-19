@@ -58,12 +58,22 @@ export function decideBillingOutcome(
   return randomRoll < PAYMENT_FAILURE_RATE ? 'PAYMENT_FAILED' : 'RENEWED';
 }
 
+/** Higher tiers are drawn down before lower ones, regardless of quota left. */
+const TIER_PRIORITY: Record<BundleTier, number> = {
+  Basic: 0,
+  Pro: 1,
+  Enterprise: 2,
+};
+
 /**
- * Picks which bundle a message should be deducted from, per the "latest
- * remaining quota" rule documented under Assumptions in the root README:
- * the bundle with the most quota left wins (Enterprise's Infinity always
- * wins), ties broken by the most recently created bundle. Returns null if
- * none of the given bundles currently have room.
+ * Picks which bundle a message should be deducted from, per the
+ * tier-priority rule documented under Assumptions in the root README: a
+ * higher tier is always drawn down before a lower one — Enterprise before
+ * Pro before Basic — even if the lower tier happens to have more quota
+ * left. A lower tier only gets used once every higher tier the user holds
+ * is exhausted. Ties within the same tier are broken by the most recently
+ * created bundle. Returns null if none of the given bundles currently
+ * have room.
  */
 export function selectBundleForConsumption(
   bundles: SubscriptionBundle[],
@@ -75,8 +85,8 @@ export function selectBundleForConsumption(
   }
 
   return usable.reduce((best, candidate) => {
-    if (candidate.remainingQuota() !== best.remainingQuota()) {
-      return candidate.remainingQuota() > best.remainingQuota()
+    if (TIER_PRIORITY[candidate.tier] !== TIER_PRIORITY[best.tier]) {
+      return TIER_PRIORITY[candidate.tier] > TIER_PRIORITY[best.tier]
         ? candidate
         : best;
     }

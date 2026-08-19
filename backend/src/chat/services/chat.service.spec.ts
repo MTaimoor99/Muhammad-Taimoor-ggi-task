@@ -12,6 +12,7 @@ import { MockOpenAiService } from './mock-openai.service';
 function makeBundle(
   overrides: Partial<{
     id: string;
+    tier: 'Basic' | 'Pro' | 'Enterprise';
     maxMessages: number;
     usedMessages: number;
   }> = {},
@@ -22,7 +23,7 @@ function makeBundle(
 
   return new SubscriptionBundle(
     overrides.id ?? 'bundle-1',
-    'Basic',
+    overrides.tier ?? 'Basic',
     'Monthly',
     overrides.maxMessages ?? 10,
     overrides.usedMessages ?? 0,
@@ -81,19 +82,12 @@ describe('ChatService', () => {
     };
   }
 
-  it('draws from a usable paid bundle even while free quota still has room, leaving free quota untouched', async () => {
-    const {
-      service,
-      consumeFreeMessage,
-      findActiveByUser,
-      consumeMessage,
-      findById,
-      create,
-    } = await setup();
+  it('draws from a usable paid bundle even while free quota still has room, and hides free quota entirely', async () => {
+    const { service, consumeFreeMessage, findActiveByUser, consumeMessage, create } =
+      await setup();
     const bundle = makeBundle({ usedMessages: 0 });
     findActiveByUser.mockResolvedValue([bundle]);
     consumeMessage.mockResolvedValue(makeBundle({ usedMessages: 1 }));
-    findById.mockResolvedValue(makeUser(3));
     create.mockResolvedValue(
       new ChatMessage(
         'msg-1',
@@ -110,8 +104,9 @@ describe('ChatService', () => {
     expect(consumeFreeMessage).not.toHaveBeenCalled();
     expect(consumeMessage).toHaveBeenCalledWith(bundle);
     expect(result.bundleUsed?.id).toBe('bundle-1');
-    // The free balance is reported but was never decremented.
-    expect(result.remainingFreeMessages).toBe(3);
+    // Free quota isn't just untouched — it's hidden from the response too,
+    // once any bundle is active.
+    expect(result.remainingFreeMessages).toBeNull();
   });
 
   it('falls back to free quota only when no bundle is usable', async () => {
@@ -136,21 +131,40 @@ describe('ChatService', () => {
     );
   });
 
-  it('among multiple usable bundles, still applies the richest-remaining-quota rule', async () => {
-    const { service, findActiveByUser, consumeMessage, findById, create } =
-      await setup();
-    const poor = makeBundle({ id: 'poor', maxMessages: 10, usedMessages: 8 }); // 2 left
-    const rich = makeBundle({ id: 'rich', maxMessages: 100, usedMessages: 0 }); // 100 left
-    findActiveByUser.mockResolvedValue([poor, rich]);
-    consumeMessage.mockResolvedValue(rich);
-    findById.mockResolvedValue(makeUser(3));
+  it('throws QuotaExceededException when every active bundle is exhausted, without falling back to free quota', async () => {
+    const { service, findActiveByUser, consumeFreeMessage } = await setup();
+    const exhausted = makeBundle({ maxMessages: 10, usedMessages: 10 }); // 0 left
+    findActiveByUser.mockResolvedValue([exhausted]);
+
+    await expect(service.ask('user-1', 'hello')).rejects.toThrow(
+      QuotaExceededException,
+    );
+    expect(consumeFreeMessage).not.toHaveBeenCalled();
+  });
+
+  it('among multiple usable bundles, deducts from the higher tier regardless of remaining quota', async () => {
+    const { service, findActiveByUser, consumeMessage, create } = await setup();
+    const basic = makeBundle({
+      id: 'basic',
+      tier: 'Basic',
+      maxMessages: 10,
+      usedMessages: 0,
+    }); // 10 left
+    const pro = makeBundle({
+      id: 'pro',
+      tier: 'Pro',
+      maxMessages: 100,
+      usedMessages: 98,
+    }); // only 2 left, but still the higher tier
+    findActiveByUser.mockResolvedValue([basic, pro]);
+    consumeMessage.mockResolvedValue(pro);
     create.mockResolvedValue(
-      new ChatMessage('msg-1', 'hello', 'mock answer', 10, new Date(), 'rich'),
+      new ChatMessage('msg-1', 'hello', 'mock answer', 10, new Date(), 'pro'),
     );
 
     const result = await service.ask('user-1', 'hello');
 
-    expect(consumeMessage).toHaveBeenCalledWith(rich);
-    expect(result.bundleUsed?.id).toBe('rich');
+    expect(consumeMessage).toHaveBeenCalledWith(pro);
+    expect(result.bundleUsed?.id).toBe('pro');
   });
 });

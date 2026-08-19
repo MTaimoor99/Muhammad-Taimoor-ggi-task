@@ -6,7 +6,7 @@ export class QuotaExceededException extends HttpException {
       {
         code: 'QUOTA_EXCEEDED',
         message:
-          'You have used all your free messages for this month. A subscription is required to continue.',
+          'You have used all your available messages for this period. Upgrade your plan or wait for your quota to reset.',
       },
       HttpStatus.PAYMENT_REQUIRED,
     );

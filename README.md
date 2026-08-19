@@ -215,38 +215,46 @@ So the tests target the thing that actually *can* be tested deterministically
 
 Two related decisions about which pool a chat message draws from:
 
-**A usable paid bundle always takes priority over free quota.** Once a
-user has any active, non-exhausted bundle (Basic/Pro/Enterprise), a
-message is deducted from that bundle instead of their free monthly
-allowance (`User.messages`) — free quota is **not** touched at all while a
-paid bundle can cover the request. Free quota is only drawn from as a
-fallback, when the user has no bundle or every bundle they have is
-exhausted/inactive/expired. This is the opposite of "burn free credits
-first, then fall back to paid": the free allowance sits in reserve for as
-long as a paid plan is active, rather than draining alongside it. (If
-every bundle later gets cancelled or lapses, whatever free quota is left
-for the month — including untouched — becomes available again
-immediately, no special-casing needed.)
+**Any active paid bundle fully overrides free quota — not just for
+consumption, but for visibility.** The moment a user has any active bundle
+(Basic/Pro/Enterprise), their free monthly allowance (`User.messages`) is
+neither deducted from nor reported by the API, even if that bundle is
+currently exhausted. There's no "spill over to free quota once the paid
+bundle runs out" fallback — running out of every active bundle is a
+`QUOTA_EXCEEDED`, the same as running out of free quota with no bundle at
+all. This is the opposite of "burn free credits first, then fall back to
+paid": the free allowance sits in reserve, invisible and untouched, for as
+long as *any* paid plan is active. (If every bundle later gets cancelled,
+lapses, or expires, whatever free quota is left for the month — including
+untouched — becomes visible and usable again immediately, no
+special-casing needed.)
 
 **"Deduct from the bundle with the latest remaining quota."** The spec's
 phrasing here is ambiguous — it could mean "the most recently
 created/renewed bundle" or "the bundle with the most quota left." This
-project goes with the latter reading, applied only *among* a user's paid
-bundles (free quota isn't part of this competition at all, per the rule
-above):
+project instead goes with a strict **tier-priority** reading: a higher
+tier is always drawn down before a lower one, regardless of how much
+quota either has left, applied only *among* a user's paid bundles (free
+quota isn't part of this competition at all, per the rule above):
 
-- With multiple active bundles, the message goes to whichever one
-  currently has the **most remaining quota** — not the oldest, the newest,
-  or the soonest-to-expire.
-- **Enterprise bundles are unlimited** (`maxMessages = -1` internally) and
-  always outrank any finite bundle, regardless of the numbers involved.
-- **Ties** (equal remaining quota) are broken by `startDate` descending —
-  the more recently created bundle wins.
+- **Enterprise > Pro > Basic.** With multiple active bundles, the message
+  always goes to the highest tier the user holds that still has room —
+  even if a lower tier has more quota left. A lower tier only gets drawn
+  from once every higher tier the user holds is exhausted.
+- **Enterprise bundles are unlimited** (`maxMessages = -1` internally), so
+  once a user has an active Enterprise bundle, nothing else they hold is
+  ever touched again while it stays active.
+- **Ties** (same tier, e.g. two Basic bundles) are broken by `startDate`
+  descending — the more recently created bundle wins.
+- All of a user's active bundles are still shown in the chat history
+  response regardless of tier or remaining quota — a bundle only
+  disappears from the list once it lapses/expires/deactivates, not once
+  it's drained.
 
-Rationale: this maximizes flexibility by draining whichever bundle can most
-afford it, so a low-quota bundle stays usable right up to its renewal
-instead of being starved while a fresher bundle with plenty of headroom
-sits untouched.
+Rationale: this matches how tiered plans are usually expected to behave —
+the plan you're paying the most for is the one that gets used, so
+upgrading to Pro or Enterprise visibly changes which plan is consumed
+rather than just adding more capacity to a shared pool.
 
 ### Billing simulation
 

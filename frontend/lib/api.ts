@@ -29,13 +29,14 @@ export interface BundleUsage {
 }
 
 export interface ChatHistoryResponse {
-  remainingFreeMessages: number;
+  /** Null once any paid bundle is active — free quota is hidden, not just unused. */
+  remainingFreeMessages: number | null;
   activeBundles: SubscriptionBundle[];
   messages: ChatMessage[];
 }
 
 export interface AskQuestionResponse extends ChatMessage {
-  remainingFreeMessages: number;
+  remainingFreeMessages: number | null;
   bundleUsed: BundleUsage | null;
 }
 

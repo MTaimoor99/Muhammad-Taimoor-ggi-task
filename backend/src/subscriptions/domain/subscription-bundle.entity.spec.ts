@@ -42,33 +42,52 @@ describe('selectBundleForConsumption', () => {
     expect(selectBundleForConsumption([], now)).toBeNull();
   });
 
-  it('picks the bundle with the most remaining quota', () => {
-    const lowRemaining = makeBundle({
-      id: 'low',
+  it('prefers a higher tier over a lower tier even when the lower tier has more remaining quota', () => {
+    const basic = makeBundle({
+      id: 'basic',
+      tier: 'Basic',
       maxMessages: 10,
-      usedMessages: 8,
-    }); // 2 remaining
-    const highRemaining = makeBundle({
-      id: 'high',
+      usedMessages: 0,
+    }); // 10 remaining
+    const pro = makeBundle({
+      id: 'pro',
+      tier: 'Pro',
       maxMessages: 100,
-      usedMessages: 60,
-    }); // 40 remaining
+      usedMessages: 98,
+    }); // only 2 remaining, but still the higher tier
 
-    const result = selectBundleForConsumption(
-      [lowRemaining, highRemaining],
-      now,
-    );
-    expect(result?.id).toBe('high');
+    const result = selectBundleForConsumption([basic, pro], now);
+    expect(result?.id).toBe('pro');
+  });
+
+  it('falls through to a lower tier once every higher tier is exhausted', () => {
+    const exhaustedPro = makeBundle({
+      id: 'pro',
+      tier: 'Pro',
+      maxMessages: 100,
+      usedMessages: 100,
+    }); // 0 remaining
+    const basic = makeBundle({
+      id: 'basic',
+      tier: 'Basic',
+      maxMessages: 10,
+      usedMessages: 5,
+    }); // 5 remaining
+
+    const result = selectBundleForConsumption([exhaustedPro, basic], now);
+    expect(result?.id).toBe('basic');
   });
 
   it('always prefers an unlimited (Enterprise) bundle over a finite one', () => {
     const finite = makeBundle({
       id: 'finite',
+      tier: 'Pro',
       maxMessages: 1000,
       usedMessages: 1,
     }); // 999 remaining — huge, but still finite
     const unlimited = makeBundle({
       id: 'unlimited',
+      tier: 'Enterprise',
       maxMessages: UNLIMITED_MESSAGES,
       usedMessages: 500,
     });
@@ -77,7 +96,7 @@ describe('selectBundleForConsumption', () => {
     expect(result?.id).toBe('unlimited');
   });
 
-  it('breaks ties on equal remaining quota by most recently created', () => {
+  it('breaks ties within the same tier by most recently created', () => {
     const older = makeBundle({
       id: 'older',
       maxMessages: 10,

@@ -31,9 +31,9 @@ export function ChatInterface() {
   const [error, setError] = useState<string | null>(null);
 
   const quotaExceeded =
-    remainingFreeMessages !== null &&
-    remainingFreeMessages <= 0 &&
-    activeBundles.length === 0;
+    activeBundles.length > 0
+      ? activeBundles.every((bundle) => bundle.remainingMessages === 0)
+      : remainingFreeMessages !== null && remainingFreeMessages <= 0;
 
   useEffect(() => {
     if (!token) {
@@ -74,17 +74,22 @@ export function ChatInterface() {
         const { id, tier, remainingMessages } = result.bundleUsed;
         setBundleTierById((prev) => ({ ...prev, [id]: tier }));
         setActiveBundles((prev) =>
-          prev
-            .map((bundle) =>
-              bundle.id === id ? { ...bundle, remainingMessages } : bundle,
-            )
-            .filter((bundle) => bundle.remainingMessages !== 0),
+          prev.map((bundle) =>
+            bundle.id === id ? { ...bundle, remainingMessages } : bundle,
+          ),
         );
       }
     } catch (err) {
       if (err instanceof ApiError && err.code === "QUOTA_EXCEEDED") {
-        setRemainingFreeMessages(0);
-        setActiveBundles([]);
+        // Resync from the server rather than guessing local state — a
+        // bundle can be exhausted without the whole list going empty.
+        try {
+          const data = await getChatHistory(token);
+          setRemainingFreeMessages(data.remainingFreeMessages);
+          setActiveBundles(data.activeBundles);
+        } catch {
+          // best effort; keep whatever state we already had
+        }
       } else {
         setError(err instanceof Error ? err.message : "Something went wrong");
       }
