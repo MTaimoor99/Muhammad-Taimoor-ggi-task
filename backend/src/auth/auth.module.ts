@@ -23,6 +23,10 @@ import { AuthService } from './services/auth.service';
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtAuthGuard],
-  exports: [JwtModule, JwtAuthGuard],
+  // Re-export UsersModule too: JwtAuthGuard depends on UsersRepository, so
+  // any module that only imports AuthModule to use the guard still needs
+  // it resolvable — without this, that fails wherever ChatModule doesn't
+  // happen to also import UsersModule directly.
+  exports: [JwtModule, JwtAuthGuard, UsersModule],
 })
 export class AuthModule {}
