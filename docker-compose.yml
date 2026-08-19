@@ -19,6 +19,7 @@ services:
   backend:
     build:
       context: ./backend
+      target: dev
     restart: unless-stopped
     depends_on:
       postgres:
@@ -29,12 +30,18 @@ services:
       JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-secret-change-me}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      CHOKIDAR_USEPOLLING: "true"
+    command: sh -c "npx prisma migrate deploy && npx prisma db seed && npm run start:dev"
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
     ports:
       - "${BACKEND_PORT:-3001}:3000"
 
   frontend:
     build:
       context: ./frontend
+      target: dev
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001}
     restart: unless-stopped
@@ -43,6 +50,14 @@ services:
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001}
       HOSTNAME: 0.0.0.0
+      # Turbopack (the default dev bundler) ignores WATCHPACK_POLLING and
+      # doesn't expose a polling knob, so force webpack, whose watcher does.
+      WATCHPACK_POLLING: "true"
+    command: ["npm", "run", "dev", "--", "--webpack"]
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
 

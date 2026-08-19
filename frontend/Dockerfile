@@ -4,6 +4,12 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
+# --- dev: hot-reload dev server; source is bind-mounted over this at runtime ---
+FROM deps AS dev
+COPY . .
+EXPOSE 3000
+CMD ["npm", "run", "dev"]
+
 # --- build: compile the Next.js app ---
 FROM node:22-alpine AS build
 WORKDIR /app

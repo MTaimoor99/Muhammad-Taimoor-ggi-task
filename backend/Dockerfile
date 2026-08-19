@@ -5,6 +5,12 @@ COPY package.json package-lock.json tsconfig.json tsconfig.build.json ./
 COPY prisma ./prisma
 RUN npm ci
 
+# --- dev: hot-reload dev server; source is bind-mounted over this at runtime ---
+FROM deps AS dev
+COPY . .
+EXPOSE 3000
+CMD ["npm", "run", "start:dev"]
+
 # --- build: compile TypeScript ---
 FROM node:22-alpine AS build
 WORKDIR /app

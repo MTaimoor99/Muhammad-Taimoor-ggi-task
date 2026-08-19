@@ -3,6 +3,11 @@
   "compilerOptions": {
     "rootDir": "./src"
   },
+  "watchOptions": {
+    "watchFile": "FixedPollingInterval",
+    "watchDirectory": "FixedPollingInterval",
+    "synchronousWatchDirectory": true
+  },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "test", "dist", "**/*spec.ts"]
 }
