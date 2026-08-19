@@ -1,5 +1,96 @@
 # GGI Task — AI Chat & Subscription Bundle Backend
 
+## Architecture
+
+Two independent apps in one repo, `backend/` and `frontend/`, sharing no
+code — they only ever talk to each other over the REST API. See **Running
+with Docker** below for how they're wired together at runtime.
+
+### Backend (`backend/`) — NestJS, DDD-style layering
+
+Every feature is its own Nest module under `src/`, and each module is
+internally split into the same layers, matching the spec's required
+`domain/entities, services, repositories, controllers` shape:
+
+```
+src/<module>/
+  domain/                plain TS classes + pure functions — zero NestJS/Prisma imports
+  repositories/           translates between Prisma rows and domain objects
+  services/               orchestration: business rules, calls repositories
+  dto/                    class-validator request shapes
+  <module>.controller.ts  HTTP boundary only — parses the request, calls a service, returns the result
+  <module>.module.ts
+```
+
+- **`domain/`** holds all the actual business logic as plain
+  functions/classes with no framework dependency — e.g.
+  `selectBundleForConsumption`, `decideBillingOutcome`,
+  `SubscriptionBundle.remainingQuota()`. This is exactly what makes it
+  possible to unit test business rules with plain objects and no NestJS
+  `TestingModule` (see **Testing** below).
+- **`repositories/`** are the only files that import Prisma types. Each
+  one maps rows to domain objects through a private `toDomain()` method,
+  so a Prisma schema change can never leak a Prisma-specific type into
+  business logic.
+- **`services/`** never touch Prisma directly — always through a
+  repository.
+- **`controllers`** are thin: `@UseGuards(JwtAuthGuard)` +
+  `@CurrentUser()` to get the authenticated user's id, then one call into
+  a service.
+
+| Module | Responsibility |
+|---|---|
+| `auth/` | login (bcrypt + JWT), `JwtAuthGuard`, `@CurrentUser()` decorator — used by every other protected module |
+| `users/` | the `User` domain entity + repository (free-quota consumption and the monthly reset cron); no controller of its own |
+| `chat/` | the mocked-AI chat endpoint; orchestrates which quota pool (free vs. bundle) a message is deducted from |
+| `subscriptions/` | bundle CRUD, the billing-simulation cron, cancellation |
+| `common/` | `PrismaService` (wraps the Prisma 7 driver-adapter client) + shared exceptions (`QuotaExceededException`) |
+
+Cross-module wiring: `ChatModule` imports `UsersModule` and
+`SubscriptionsModule` (a chat message can draw from either quota pool);
+`ChatModule` and `SubscriptionsModule` both import `AuthModule` for the
+guard, and `AuthModule` re-exports `UsersModule` so the guard's
+user-still-exists check resolves correctly wherever it's used.
+
+**Persistence:** PostgreSQL via Prisma 7 (driver adapter, not the
+traditional query engine binary), three tables — `users`,
+`chat_messages`, `subscription_bundles` (full schema in
+`prisma/schema.prisma`). Migrations run automatically via
+`docker-entrypoint.sh` on container start.
+
+### Frontend (`frontend/`) — Next.js App Router, fully client-rendered
+
+```
+app/
+  page.tsx                 login page ("/")
+  layout.tsx                root layout — wraps everything in <AuthProvider>
+  (app)/                    route group: authenticated pages share a sidebar
+    layout.tsx               renders <Sidebar /> around the page content
+    chat/page.tsx
+    subscriptions/page.tsx
+components/                 one component per page/concern: LoginForm, ChatInterface,
+                             SubscriptionsInterface, Sidebar, ConfirmDialog
+context/AuthContext.tsx     the only client-side store — JWT + user, backed by localStorage
+lib/api.ts                  typed fetch wrapper for every backend endpoint
+```
+
+- **`lib/api.ts`** is deliberately the only module that knows an endpoint
+  path or calls `fetch` directly — every component that talks to the
+  backend goes through a typed function here (`login`, `askQuestion`,
+  `getSubscriptions`, `cancelSubscription`, ...), never `fetch()` inline.
+- **`AuthContext`** stores the JWT in `localStorage`, read via
+  `useSyncExternalStore` rather than `useState`+`useEffect` — the latter
+  pattern trips React's `set-state-in-effect` lint rule and causes an
+  extra render on mount; `useSyncExternalStore` is the API React actually
+  provides for syncing with an external source like `localStorage`, and
+  it hydrates safely without one.
+- Every page component is a client component (`"use client"`) — there's
+  no server-rendered data fetching, because every API call needs a bearer
+  token that only exists in the browser. Route protection is
+  per-page (each page redirects to `/` on mount if there's no token)
+  rather than centralized in a layout — a deliberate simplicity
+  trade-off given there are only two protected pages.
+
 ## Running with Docker
 
 The whole stack — PostgreSQL, the NestJS backend, and the Next.js frontend
